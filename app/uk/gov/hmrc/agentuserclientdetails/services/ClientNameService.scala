@@ -69,7 +69,7 @@ with RequestAwareLogging {
             }
           }
       case "HMRC-PT" => getCitizenName(Nino(clientId))
-      case HMRCMTDVAT => getVatName(Vrn(clientId))
+      case HMRCMTDVAT | HMRCMTDVATSUPP => getVatName(Vrn(clientId))
       case HMRCTERSORG => getTrustName(Right(Utr(clientId)))
       case HMRCTERSNTORG => getTrustName(Left(Urn(clientId)))
       case HMRCCGTPD => getCgtName(CgtRef(clientId))

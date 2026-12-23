@@ -555,6 +555,33 @@ with MongoSupport {
 
   "GET paginated clients on /arn/:arn/clients" should {
 
+    val ordinaryVatClient = Client("HMRC-MTD-VAT~VRN~101747642", "Ross Barker")
+    val supplementaryVatClient = Client("HMRC-MTD-VAT-SUPP~VRN~101747642", "Ross Barker")
+    val vatClients = Seq(ordinaryVatClient, supplementaryVatClient)
+
+    Seq(
+      "HMRC-MTD-VAT" -> ordinaryVatClient,
+      "HMRC-MTD-VAT-SUPP" -> supplementaryVatClient
+    ).foreach { case (service, expectedClient) =>
+      s"return only $service clients when both VAT services share a VRN" in new TestScope {
+        mockAuthResponseWithoutException(buildAuthorisedResponse)
+        mockGetPrincipalGroupIdSuccess(Some(testGroupId))
+        (es3CacheService
+          .fetchClientsAndPoupluateCacheIfEmpty(_: String)(using _: RequestHeader, _: ExecutionContext))
+          .expects(
+            testGroupId,
+            *,
+            *
+          )
+          .returning(Future.successful(vatClients))
+
+        val result = controller.getPaginatedClients(testArn, filter = Some(service))(FakeRequest("GET", ""))
+
+        result.futureValue.header.status shouldBe 200
+        contentAsJson(result).as[PaginatedList[Client]].pageContent shouldBe Seq(expectedClient)
+      }
+    }
+
     "returns 200 Ok with tax reference search matching all" in new TestScope {
       // given
       val clients = (1 to 20).map(i => Client("HMRC-MTD-VAT~VRN~101747642", s"Ross Barker $i"))

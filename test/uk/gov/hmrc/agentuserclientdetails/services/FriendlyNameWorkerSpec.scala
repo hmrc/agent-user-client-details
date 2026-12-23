@@ -125,67 +125,70 @@ with MockFactory {
     )
   }
   "processItem" should {
-    "retrieve the friendly name and store it via ES19 and mark the item as succeeded when everything is successful" in {
+    Seq("HMRC-MTD-VAT", "HMRC-MTD-VAT-SUPP").foreach { service =>
+      s"retrieve and store the missing $service friendly name and mark the item as succeeded" in {
 
-      val stubWis: FriendlyNameWorkItemService = stub[FriendlyNameWorkItemService]
-      (stubWis
-        .complete(
-          _: ObjectId,
-          _: ProcessingStatus & ResultStatus,
-          _: Map[String, String]
-        )(using _: ExecutionContext))
-        .when(*, *, *, *)
-        .returns(Future.successful(true))
-      val mockEsp: EnrolmentStoreProxyConnector = stub[EnrolmentStoreProxyConnector]
-      (mockEsp
-        .updateEnrolmentFriendlyName(
-          _: String,
-          _: String,
-          _: String
-        )(using _: RequestHeader, _: ExecutionContext))
-        .when(*, *, *, *, *)
-        .returns(Future.successful(()))
+        val client = Client(s"$service~VRN~123456789", "")
+        val stubWis: FriendlyNameWorkItemService = stub[FriendlyNameWorkItemService]
+        (stubWis
+          .complete(
+            _: ObjectId,
+            _: ProcessingStatus & ResultStatus,
+            _: Map[String, String]
+          )(using _: ExecutionContext))
+          .when(*, *, *, *)
+          .returns(Future.successful(true))
+        val mockEsp: EnrolmentStoreProxyConnector = stub[EnrolmentStoreProxyConnector]
+        (mockEsp
+          .updateEnrolmentFriendlyName(
+            _: String,
+            _: String,
+            _: String
+          )(using _: RequestHeader, _: ExecutionContext))
+          .when(*, *, *, *, *)
+          .returns(Future.successful(()))
 
-      val fnWorker =
-        new FriendlyNameWorker(
-          stubWis,
-          mockEsp,
-          mockSi,
-          mockCnsOK,
-          mockActorSystem,
-          appConfig,
-          materializer
-        )
-      val workItem = mkWorkItem(FriendlyNameWorkItem(testGroupId, sensitiveClient1), ToDo)
-      fnWorker.processItem(workItem).futureValue
+        val fnWorker =
+          new FriendlyNameWorker(
+            stubWis,
+            mockEsp,
+            mockSi,
+            mockCnsOK,
+            mockActorSystem,
+            appConfig,
+            materializer
+          )
+        val workItem = mkWorkItem(FriendlyNameWorkItem(testGroupId, SensitiveClient(client)), ToDo)
+        fnWorker.processItem(workItem).futureValue
 
-      (mockEsp
-        .updateEnrolmentFriendlyName(
-          _: String,
-          _: String,
-          _: String
-        )(using _: RequestHeader, _: ExecutionContext))
-        .verify(
-          testGroupId,
-          *,
-          argThat((_: String).nonEmpty),
-          *,
-          *
-        )
-        .once()
-      (stubWis
-        .complete(
-          _: ObjectId,
-          _: ProcessingStatus & ResultStatus,
-          _: Map[String, String]
-        )(using _: ExecutionContext))
-        .verify(
-          workItem.id,
-          Succeeded,
-          *,
-          *
-        )
-        .once()
+        (mockEsp
+          .updateEnrolmentFriendlyName(
+            _: String,
+            _: String,
+            _: String
+          )(using _: RequestHeader, _: ExecutionContext))
+          .verify(
+            testGroupId,
+            client.enrolmentKey,
+            "VAT+Client",
+            *,
+            *
+          )
+          .once()
+        (stubWis
+          .complete(
+            _: ObjectId,
+            _: ProcessingStatus & ResultStatus,
+            _: Map[String, String]
+          )(using _: ExecutionContext))
+          .verify(
+            workItem.id,
+            Succeeded,
+            *,
+            *
+          )
+          .once()
+      }
     }
 
     "mark the work item as permanently failed if the call to DES/IF is successful but no name is available" in {

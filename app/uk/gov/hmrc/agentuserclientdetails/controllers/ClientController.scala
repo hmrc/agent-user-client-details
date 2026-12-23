@@ -31,6 +31,7 @@ import uk.gov.hmrc.agentuserclientdetails.connectors.EnrolmentStoreProxyConnecto
 import uk.gov.hmrc.agentuserclientdetails.model.FriendlyNameJobData
 import uk.gov.hmrc.agentuserclientdetails.model.FriendlyNameWorkItem
 import uk.gov.hmrc.agentuserclientdetails.model.PaginatedClientsBuilder
+import uk.gov.hmrc.agentuserclientdetails.model.Service
 import uk.gov.hmrc.agentuserclientdetails.repositories.storagemodel.SensitiveClient
 import uk.gov.hmrc.agentuserclientdetails.services.AgentRecordService
 import uk.gov.hmrc.agentuserclientdetails.services.ES3CacheService
@@ -145,6 +146,8 @@ with AuthorisedAgentSupport {
               filter.fold(clientsMatchingSearch) { term =>
                 if (term == "TRUST")
                   clientsMatchingSearch.filter(_.enrolmentKey.contains("HMRC-TERS"))
+                else if (term == Service.Vat.id || term == Service.VatSupp.id)
+                  clientsMatchingSearch.filter(client => EnrolmentKey.serviceOf(client.enrolmentKey) == term)
                 else
                   clientsMatchingSearch.filter(_.enrolmentKey.contains(term))
               }

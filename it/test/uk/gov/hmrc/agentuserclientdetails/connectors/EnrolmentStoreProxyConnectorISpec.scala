@@ -101,6 +101,7 @@ with MockFactory {
     "John Innes",
     Seq(Identifier("VRN", "101747641"))
   )
+  val mtdVatSuppEnrolment: Enrolment = mtdVatEnrolment.copy(service = "HMRC-MTD-VAT-SUPP")
   val pptEnrolment: Enrolment = Enrolment(
     "HMRC-PPT-ORG",
     "Activated",
@@ -314,9 +315,10 @@ with MockFactory {
       mockRequestBuilderExecute(
         mockResponse(
           1,
-          5,
+          6,
           Seq(
             mtdVatEnrolment,
+            mtdVatSuppEnrolment,
             pptEnrolment,
             legacyVatEnrolment,
             cbcEnrolment,
@@ -336,6 +338,7 @@ with MockFactory {
 
       esp.getEnrolmentsForGroupId(testGroupId).futureValue.toSet shouldBe Set(
         mtdVatEnrolment,
+        mtdVatSuppEnrolment,
         pptEnrolment,
         cbcEnrolment
       )
@@ -490,14 +493,14 @@ with MockFactory {
       val pageSize: Int = appConfig.es3MaxRecordsFetchCount
       val totalNrEnrolments: Int = (pageSize * 2.5).toInt // use two and a half pages of results for the sake of the test
       val enrolments: Seq[Enrolment] =
-        Seq.tabulate(totalNrEnrolments)(i =>
+        Seq.tabulate(totalNrEnrolments - 2)(i =>
           Enrolment(
             "HMRC-MTD-VAT",
             "Activated",
             s"Client$i",
             Seq(Identifier("VRN", "%09d".format(i)))
           )
-        )
+        ) ++ Seq(mtdVatSuppEnrolment, legacyVatEnrolment)
       def urlForPage(page: Int): URL =
         url"${appConfig.enrolmentStoreProxyUrl}/enrolment-store-proxy/enrolment-store/users/$userId/enrolments?type=delegated&start-record=${(page - 1) * pageSize + 1}&max-records=$pageSize"
       def resultsForPage(page: Int): PaginatedEnrolments = PaginatedEnrolments(
@@ -516,7 +519,7 @@ with MockFactory {
       mockRequestBuilderExecute(HttpResponse(OK, Json.toJson(resultsForPage(3)).toString))
       mockRequestBuilderExecute(HttpResponse(NO_CONTENT, ""))
 
-      esp.getEnrolmentsAssignedToUser(userId).futureValue.toSet shouldBe enrolments.toSet
+      esp.getEnrolmentsAssignedToUser(userId).futureValue.toSet shouldBe (enrolments.toSet - legacyVatEnrolment)
     }
 
     "throw a NotFoundException when ES2 call returns a 404 status" in {
